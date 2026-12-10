@@ -163,6 +163,7 @@ public class Dataplane {
                 .map(controlPlane -> DataFlow.newInstance()
                         .id(message.dataFlowId())
                         .state(DataFlow.State.INITIATING)
+                        .labels(message.labels())
                         .metadata(message.metadata())
                         .dataAddress(message.dataAddress())
                         .callbackAddress(controlPlane.getEndpoint())
