@@ -79,45 +79,57 @@ public class DataPlaneSignalingApiController {
 
     @POST
     @Path("/{flowId}/suspend")
-    public Response suspend(@PathParam("flowId") String flowId, DataFlowSuspendMessage message) {
-        dataplane.suspend(flowId, message).orElseThrow(ExceptionMapper.MAP_TO_WSRS);
+    public Response suspend(@PathParam("flowId") String flowId, DataFlowSuspendMessage message, @Context ContainerRequestContext requestContext) {
+        extractControlplaneId(requestContext)
+                .compose(controlplaneId -> dataplane.suspend(controlplaneId, flowId, message))
+                .orElseThrow(ExceptionMapper.MAP_TO_WSRS);
         return Response.ok().build();
     }
 
     @POST
     @Path("/{flowId}/resume")
-    public Response resume(@PathParam("flowId") String flowId, DataFlowResumeMessage message) {
-        var response = dataplane.resume(flowId, message).orElseThrow(ExceptionMapper.MAP_TO_WSRS);
+    public Response resume(@PathParam("flowId") String flowId, DataFlowResumeMessage message, @Context ContainerRequestContext requestContext) {
+        var response = extractControlplaneId(requestContext)
+                .compose(controlplaneId -> dataplane.resume(controlplaneId, flowId, message))
+                .orElseThrow(ExceptionMapper.MAP_TO_WSRS);
 
         return Response.ok(response).build();
     }
 
     @POST
     @Path("/{flowId}/terminate")
-    public Response terminate(@PathParam("flowId") String flowId, DataFlowTerminateMessage message) {
-        dataplane.terminate(flowId, message).orElseThrow(ExceptionMapper.MAP_TO_WSRS);
+    public Response terminate(@PathParam("flowId") String flowId, DataFlowTerminateMessage message, @Context ContainerRequestContext requestContext) {
+        extractControlplaneId(requestContext)
+                .compose(controlplaneId -> dataplane.terminate(controlplaneId, flowId, message))
+                .orElseThrow(ExceptionMapper.MAP_TO_WSRS);
         return Response.ok().build();
     }
 
     @POST
     @Path("/{flowId}/started")
-    public Response started(@PathParam("flowId") String flowId, DataFlowStartedNotificationMessage startedNotificationMessage) {
-        dataplane.started(flowId, startedNotificationMessage).orElseThrow(ExceptionMapper.MAP_TO_WSRS);
+    public Response started(@PathParam("flowId") String flowId, DataFlowStartedNotificationMessage startedNotificationMessage, @Context ContainerRequestContext requestContext) {
+        extractControlplaneId(requestContext)
+                .compose(controlplaneId -> dataplane.started(controlplaneId, flowId, startedNotificationMessage))
+                .orElseThrow(ExceptionMapper.MAP_TO_WSRS);
         return Response.ok().build();
     }
 
     @POST
     @Path("/{flowId}/completed")
     @Consumes(WILDCARD)
-    public Response completed(@PathParam("flowId") String flowId) {
-        dataplane.completed(flowId).orElseThrow(ExceptionMapper.MAP_TO_WSRS);
+    public Response completed(@PathParam("flowId") String flowId, @Context ContainerRequestContext requestContext) {
+        extractControlplaneId(requestContext)
+                .compose(controlplaneId -> dataplane.completed(controlplaneId, flowId))
+                .orElseThrow(ExceptionMapper.MAP_TO_WSRS);
         return Response.ok().build();
     }
 
     @GET
     @Path("/{flowId}/status")
-    public DataFlowStatusResponseMessage status(@PathParam("flowId") String flowId) {
-        return dataplane.status(flowId).orElseThrow(ExceptionMapper.MAP_TO_WSRS);
+    public DataFlowStatusResponseMessage status(@PathParam("flowId") String flowId, @Context ContainerRequestContext requestContext) {
+        return extractControlplaneId(requestContext)
+                .compose(controlplaneId -> dataplane.status(controlplaneId, flowId))
+                .orElseThrow(ExceptionMapper.MAP_TO_WSRS);
     }
 
     private Result<String> extractControlplaneId(ContainerRequestContext requestContext) {

@@ -16,11 +16,13 @@
 package org.eclipse.dataplane.port;
 
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotAuthorizedException;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.WebApplicationException;
 import org.eclipse.dataplane.exception.AuthorizationNotSupported;
 import org.eclipse.dataplane.exception.ControlPlaneNotRegistered;
+import org.eclipse.dataplane.exception.DataFlowAccessDenied;
 import org.eclipse.dataplane.exception.ResourceNotFoundException;
 import org.eclipse.dataplane.exception.UnauthorizedException;
 
@@ -39,6 +41,10 @@ public interface ExceptionMapper {
 
         if (exception instanceof ControlPlaneNotRegistered controlPlaneNotRegistered) {
             return new NotAuthorizedException(controlPlaneNotRegistered);
+        }
+
+        if (exception instanceof DataFlowAccessDenied accessDenied) {
+            return new ForbiddenException(accessDenied);
         }
 
         if (exception instanceof AuthorizationNotSupported) {

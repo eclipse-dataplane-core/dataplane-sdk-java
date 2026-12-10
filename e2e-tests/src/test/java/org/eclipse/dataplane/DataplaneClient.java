@@ -64,8 +64,7 @@ public class DataplaneClient {
     }
 
     public ValidatableResponse status(String dataFlowId) {
-        return given()
-                .baseUri(baseUri)
+        return baseRequest()
                 .get("/v1/dataflows/{id}/status", dataFlowId)
                 .then()
                 .log().ifValidationFails();

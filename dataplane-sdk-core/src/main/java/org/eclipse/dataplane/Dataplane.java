@@ -34,6 +34,7 @@ import org.eclipse.dataplane.domain.registration.ControlPlaneRegistrationMessage
 import org.eclipse.dataplane.domain.registration.DataPlaneRegistrationMessage;
 import org.eclipse.dataplane.exception.AuthorizationNotSupported;
 import org.eclipse.dataplane.exception.ControlPlaneNotRegistered;
+import org.eclipse.dataplane.exception.DataFlowAccessDenied;
 import org.eclipse.dataplane.exception.DataFlowNotifyControlPlaneFailed;
 import org.eclipse.dataplane.exception.DataplaneNotRegistered;
 import org.eclipse.dataplane.exception.ResourceNotFoundException;
@@ -61,6 +62,7 @@ import java.net.http.HttpResponse;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -103,6 +105,17 @@ public class Dataplane {
 
     public Result<Void> save(DataFlow dataFlow) {
         return dataFlowStore.save(dataFlow);
+    }
+
+    /**
+     * Return the status of the data flow, after verifying that it belongs to the requesting control plane.
+     *
+     * @param controlplaneId id of the requesting control plane.
+     * @param dataFlowId the data flow id.
+     * @return the status, or a failure if the data flow does not exist or belongs to another control plane.
+     */
+    public Result<DataFlowStatusResponseMessage> status(String controlplaneId, String dataFlowId) {
+        return verifyOwnership(controlplaneId, dataFlowId).compose(v -> status(dataFlowId));
     }
 
     public Result<DataFlowStatusResponseMessage> status(String dataFlowId) {
@@ -179,6 +192,18 @@ public class Dataplane {
                 });
     }
 
+    /**
+     * Suspend the data flow, after verifying that it belongs to the requesting control plane.
+     *
+     * @param controlplaneId id of the requesting control plane.
+     * @param flowId the data flow id.
+     * @param message the suspend message.
+     * @return a failure if the data flow does not exist, belongs to another control plane, or could not be suspended.
+     */
+    public Result<Void> suspend(String controlplaneId, String flowId, DataFlowSuspendMessage message) {
+        return verifyOwnership(controlplaneId, flowId).compose(v -> suspend(flowId, message));
+    }
+
     public Result<Void> suspend(String flowId, DataFlowSuspendMessage message) {
         return dataFlowStore.findById(flowId)
                 .map(dataFlow -> {
@@ -188,6 +213,18 @@ public class Dataplane {
                 .compose(onSuspend::action)
                 .compose(dataFlowStore::save)
                 .map(it -> null);
+    }
+
+    /**
+     * Resume the data flow, after verifying that it belongs to the requesting control plane.
+     *
+     * @param controlplaneId id of the requesting control plane.
+     * @param flowId the data flow id.
+     * @param message the resume message.
+     * @return the status, or a failure if the data flow does not exist, belongs to another control plane, or could not be resumed.
+     */
+    public Result<DataFlowStatusMessage> resume(String controlplaneId, String flowId, DataFlowResumeMessage message) {
+        return verifyOwnership(controlplaneId, flowId).compose(v -> resume(flowId, message));
     }
 
     public Result<DataFlowStatusMessage> resume(String flowId, DataFlowResumeMessage message) {
@@ -207,6 +244,18 @@ public class Dataplane {
 
                     return save(dataFlow).map(it -> response);
                 });
+    }
+
+    /**
+     * Terminate the data flow, after verifying that it belongs to the requesting control plane.
+     *
+     * @param controlplaneId id of the requesting control plane.
+     * @param dataFlowId the data flow id.
+     * @param message the terminate message.
+     * @return a failure if the data flow does not exist, belongs to another control plane, or could not be terminated.
+     */
+    public Result<Void> terminate(String controlplaneId, String dataFlowId, DataFlowTerminateMessage message) {
+        return verifyOwnership(controlplaneId, dataFlowId).compose(v -> terminate(dataFlowId, message));
     }
 
     public Result<Void> terminate(String dataFlowId, DataFlowTerminateMessage message) {
@@ -286,6 +335,18 @@ public class Dataplane {
                 });
     }
 
+    /**
+     * Received notification that the flow has been started, after verifying that it belongs to the requesting control plane.
+     *
+     * @param controlplaneId id of the requesting control plane.
+     * @param flowId id of the data flow.
+     * @param startedNotificationMessage the started notification message.
+     * @return a failure if the data flow does not exist, belongs to another control plane, or could not be started.
+     */
+    public Result<Void> started(String controlplaneId, String flowId, DataFlowStartedNotificationMessage startedNotificationMessage) {
+        return verifyOwnership(controlplaneId, flowId).compose(v -> started(flowId, startedNotificationMessage));
+    }
+
     public Result<Void> started(String flowId, DataFlowStartedNotificationMessage startedNotificationMessage) {
         return dataFlowStore.findById(flowId)
                 .map(dataFlow -> {
@@ -297,6 +358,17 @@ public class Dataplane {
                     dataFlow.transitionToStarted();
                     return save(dataFlow);
                 });
+    }
+
+    /**
+     * Received notification that the flow has been completed, after verifying that it belongs to the requesting control plane.
+     *
+     * @param controlplaneId id of the requesting control plane.
+     * @param flowId id of the data flow.
+     * @return a failure if the data flow does not exist, belongs to another control plane, or could not be completed.
+     */
+    public Result<Void> completed(String controlplaneId, String flowId) {
+        return verifyOwnership(controlplaneId, flowId).compose(v -> completed(flowId));
     }
 
     /**
@@ -338,6 +410,16 @@ public class Dataplane {
                     } else {
                         return Result.failure(new DataplaneNotRegistered(response.body()));
                     }
+                });
+    }
+
+    private Result<Void> verifyOwnership(String controlplaneId, String dataFlowId) {
+        return dataFlowStore.findById(dataFlowId)
+                .compose(dataFlow -> {
+                    if (Objects.equals(controlplaneId, dataFlow.getControlplaneId())) {
+                        return Result.success();
+                    }
+                    return Result.failure(new DataFlowAccessDenied(controlplaneId, dataFlowId));
                 });
     }
 

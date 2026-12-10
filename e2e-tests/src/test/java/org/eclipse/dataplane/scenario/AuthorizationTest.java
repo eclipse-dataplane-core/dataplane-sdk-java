@@ -14,22 +14,34 @@
 
 package org.eclipse.dataplane.scenario;
 
+import io.restassured.response.ValidatableResponse;
 import org.eclipse.dataplane.ControlPlane;
 import org.eclipse.dataplane.Dataplane;
+import org.eclipse.dataplane.DataplaneClient;
 import org.eclipse.dataplane.HttpServer;
 import org.eclipse.dataplane.authorization.TestAuthorization;
 import org.eclipse.dataplane.domain.Result;
+import org.eclipse.dataplane.domain.dataflow.DataFlowResumeMessage;
+import org.eclipse.dataplane.domain.dataflow.DataFlowStartedNotificationMessage;
 import org.eclipse.dataplane.domain.dataflow.DataFlowStatusMessage;
+import org.eclipse.dataplane.domain.dataflow.DataFlowSuspendMessage;
+import org.eclipse.dataplane.domain.dataflow.DataFlowTerminateMessage;
 import org.eclipse.dataplane.domain.registration.ControlPlaneRegistrationMessage;
 import org.eclipse.dataplane.exception.DataFlowNotifyControlPlaneFailed;
 import org.eclipse.dataplane.port.DataPlaneSignalingApiController;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Named.named;
 import static org.eclipse.dataplane.MessageFactory.createPrepareMessage;
 import static org.eclipse.dataplane.authorization.TestAuthorization.TOKEN_GENERATOR;
 
@@ -125,6 +137,54 @@ public class AuthorizationTest {
         assertThat(notifyPreparedResult.getException()).isInstanceOfSatisfying(DataFlowNotifyControlPlaneFailed.class, e -> {
             assertThat(e.getResponse().statusCode()).isEqualTo(401);
         });
+    }
+
+    @ParameterizedTest
+    @MethodSource("dataFlowEndpoints")
+    void shouldGetUnauthorized_whenDataFlowEndpointIsCalledWithoutAuthorization(BiFunction<DataplaneClient, String, ValidatableResponse> call) {
+        var dataFlowId = prepareDataFlowOwnedByControlPlane();
+        var unauthenticatedClient = new DataplaneClient(dataPlaneBaseUri(), null);
+
+        call.apply(unauthenticatedClient, dataFlowId).statusCode(401);
+    }
+
+    @ParameterizedTest
+    @MethodSource("dataFlowEndpoints")
+    void shouldGetForbidden_whenDataFlowBelongsToAnotherControlPlane(BiFunction<DataplaneClient, String, ValidatableResponse> call) {
+        var dataFlowId = prepareDataFlowOwnedByControlPlane();
+        var otherControlPlaneClient = new DataplaneClient(dataPlaneBaseUri(), () -> TOKEN_GENERATOR.apply("other-control-plane-id"));
+
+        call.apply(otherControlPlaneClient, dataFlowId).statusCode(403);
+
+        assertThat(dataPlane.getById(dataFlowId).getContent().getState().name()).isEqualTo("PREPARING");
+    }
+
+    private static Stream<Named<BiFunction<DataplaneClient, String, ValidatableResponse>>> dataFlowEndpoints() {
+        return Stream.of(
+                named("suspend", (client, id) -> client.suspend(id, new DataFlowSuspendMessage(UUID.randomUUID().toString(), "reason"))),
+                named("resume", (client, id) -> client.resume(id, new DataFlowResumeMessage(UUID.randomUUID().toString(), id, null))),
+                named("terminate", (client, id) -> client.terminate(id, new DataFlowTerminateMessage(UUID.randomUUID().toString(), "reason"))),
+                named("started", (client, id) -> client.started(id, new DataFlowStartedNotificationMessage(UUID.randomUUID().toString(), null))),
+                named("completed", DataplaneClient::completed),
+                named("status", DataplaneClient::status)
+        );
+    }
+
+    private String prepareDataFlowOwnedByControlPlane() {
+        var controlPlaneRegistrationMessage = new ControlPlaneRegistrationMessage(
+                "control-plane-id",
+                controlPlane.consumerCallbackAddress(),
+                TestAuthorization.createAuthorizationProfile("data-plane-id")
+        );
+        dataPlane.registerControlPlane(controlPlaneRegistrationMessage).orElseThrow(RuntimeException::new);
+
+        var consumerProcessId = "consumer_" + UUID.randomUUID();
+        controlPlane.consumerPrepare(createPrepareMessage(consumerProcessId, "FileSystemAsync-PUSH")).statusCode(202);
+        return consumerProcessId;
+    }
+
+    private String dataPlaneBaseUri() {
+        return "http://localhost:%d/data-plane".formatted(httpServer.port());
     }
 
 }
