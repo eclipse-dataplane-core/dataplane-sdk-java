@@ -64,14 +64,16 @@ public class AuthorizationOauth2Test {
 
     private final String clientId = UUID.randomUUID().toString();
     private final String clientSecret = UUID.randomUUID().toString();
+    private final String issuer = "https://issuer.test";
+    private final String audience = "data-plane";
 
     @BeforeEach
     void setUp() throws JOSEException {
         httpServer.start();
 
-        tokenController = new Oauth2TokenController(clientId, clientSecret);
+        tokenController = new Oauth2TokenController(clientId, clientSecret, issuer, audience);
         var jwksUri = "http://localhost:" + httpServer.port() + "/oauth2/jwks";
-        oauth2ClientCredentialsAuthorization = new Oauth2ClientCredentialsAuthorization(jwksUri);
+        oauth2ClientCredentialsAuthorization = new Oauth2ClientCredentialsAuthorization(jwksUri, issuer, audience);
 
         dataPlane = Dataplane.newInstance()
                 .id("data-plane")
@@ -127,6 +129,39 @@ public class AuthorizationOauth2Test {
         assertThat(notifyPreparedResult.succeeded()).isTrue();
     }
 
+    @Test
+    void shouldRejectToken_whenIssuerDoesNotMatch() {
+        registerControlPlane();
+        tokenController.issuer = "https://another-issuer.test";
+
+        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(401);
+    }
+
+    @Test
+    void shouldRejectToken_whenAudienceDoesNotMatch() {
+        registerControlPlane();
+        tokenController.audience = "another-data-plane";
+
+        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(401);
+    }
+
+    @Test
+    void shouldRejectToken_whenAudienceIsMissing() {
+        registerControlPlane();
+        tokenController.audience = null;
+
+        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(401);
+    }
+
+    private void registerControlPlane() {
+        var controlPlaneRegistrationMessage = new ControlPlaneRegistrationMessage(
+                clientId,
+                controlPlane.consumerCallbackAddress(),
+                oauth2AuthorizationProfile()
+        );
+        dataPlane.registerControlPlane(controlPlaneRegistrationMessage).orElseThrow(RuntimeException::new);
+    }
+
     private AuthorizationProfile oauth2AuthorizationProfile() {
         return new AuthorizationProfile("oauth2_client_credentials")
                 .withAttribute("tokenEndpoint", "http://localhost:" + httpServer.port() + "/oauth2/token")
@@ -140,10 +175,14 @@ public class AuthorizationOauth2Test {
         private final String clientId;
         private final String clientSecret;
         private final RSAKey rsaKey;
+        private String issuer;
+        private String audience;
 
-        public Oauth2TokenController(String clientId, String clientSecret) throws JOSEException {
+        public Oauth2TokenController(String clientId, String clientSecret, String issuer, String audience) throws JOSEException {
             this.clientId = clientId;
             this.clientSecret = clientSecret;
+            this.issuer = issuer;
+            this.audience = audience;
             this.rsaKey = new RSAKeyGenerator(2048).keyID("key-1").generate();
         }
 
@@ -178,7 +217,8 @@ public class AuthorizationOauth2Test {
 
             var claimsSet = new JWTClaimsSet.Builder()
                     .subject(sub)
-                    .issuer("https://your-app.com")
+                    .issuer(issuer)
+                    .audience(audience)
                     .expirationTime(new Date(now.getTime() + 60_000))
                     .notBeforeTime(now)
                     .issueTime(now)
