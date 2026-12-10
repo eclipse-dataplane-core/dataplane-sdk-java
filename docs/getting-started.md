@@ -98,6 +98,13 @@ Out-of-the-box, the SDK provides an
 Depending on your environment, you can either use this one or create your own implementation of `Authorization` based
 on the protocol/technology of your choice.
 
+The OAuth2 implementation verifies incoming tokens against the keys published at the given JWKS endpoint, and requires
+their `iss` claim to match the expected issuer and their `aud` claim to contain the expected audience:
+
+```java
+var authorization = new Oauth2ClientCredentialsAuthorization("<jwks-uri>", "<expected-issuer>", "<expected-audience>");
+```
+
 **Note, that the `Authorization`'s `type()` needs to match the `type` of the `AuthorizationProfile` sent in the
 [registrations messages](https://github.com/eclipse-dataplane-signaling/dataplane-signaling/blob/main/specifications/signaling.md#registration).** 
 

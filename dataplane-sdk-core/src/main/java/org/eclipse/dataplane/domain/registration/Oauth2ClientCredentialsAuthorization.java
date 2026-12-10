@@ -15,6 +15,8 @@
 package org.eclipse.dataplane.domain.registration;
 
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import org.eclipse.dataplane.domain.Result;
 import tools.jackson.databind.ObjectMapper;
@@ -27,19 +29,36 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.nimbusds.jose.proc.JWSAlgorithmFamilyJWSKeySelector.fromJWKSource;
 import static jakarta.ws.rs.core.MediaType.APPLICATION_FORM_URLENCODED;
 
+/**
+ * OAuth2 client credentials {@link Authorization} implementation.
+ * Incoming tokens are verified against the keys exposed at the configured JWKS endpoint, and their {@code iss} and
+ * {@code aud} claims must match the expected issuer and audience.
+ */
 public class Oauth2ClientCredentialsAuthorization implements Authorization {
 
     private final HttpClient httpClient = HttpClient.newHttpClient();
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final String jwksUri;
+    private final String issuer;
+    private final String audience;
 
-    public Oauth2ClientCredentialsAuthorization(String jwksUri) {
+    /**
+     * Create a new OAuth2 client credentials authorization.
+     *
+     * @param jwksUri the uri of the JWKS endpoint used to verify incoming token signatures.
+     * @param issuer the expected value of the {@code iss} claim of incoming tokens.
+     * @param audience the expected value contained in the {@code aud} claim of incoming tokens.
+     */
+    public Oauth2ClientCredentialsAuthorization(String jwksUri, String issuer, String audience) {
         this.jwksUri = Objects.requireNonNull(jwksUri, "jwksUri is required for JWT verification");
+        this.issuer = Objects.requireNonNull(issuer, "issuer is required for JWT verification");
+        this.audience = Objects.requireNonNull(audience, "audience is required for JWT verification");
     }
 
     @Override
@@ -86,6 +105,12 @@ public class Oauth2ClientCredentialsAuthorization implements Authorization {
 
             var jwtProcessor = new DefaultJWTProcessor<>();
             jwtProcessor.setJWSKeySelector(fromJWKSource(JWKSourceBuilder.create(URI.create(jwksUri).toURL()).build()));
+            jwtProcessor.setJWTClaimsSetVerifier(new DefaultJWTClaimsVerifier<>(
+                    Set.of(audience),
+                    new JWTClaimsSet.Builder().issuer(issuer).build(),
+                    Set.of(),
+                    null
+            ));
 
             var claimsSet = jwtProcessor.process(token, null);
             var sub = claimsSet.getSubject();
