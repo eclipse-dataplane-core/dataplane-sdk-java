@@ -31,6 +31,8 @@ import org.junit.jupiter.api.Test;
 
 import java.net.ConnectException;
 import java.net.URI;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.absent;
@@ -45,6 +47,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static java.util.Collections.emptyMap;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.eclipse.dataplane.domain.dataflow.DataFlow.State.COMPLETED;
@@ -140,6 +143,33 @@ class DataplaneTest {
 
             assertThat(result.failed()).isTrue();
             assertThatThrownBy(result::orElseThrow).isExactlyInstanceOf(ConnectException.class);
+        }
+    }
+
+    @Nested
+    class Start {
+
+        @Test
+        void shouldForwardLabelsToDataFlow() {
+            var labels = List.of("label1", "label2");
+            var startMessage = new DataFlowStartMessage("theMessageId", "theParticipantId", "theCounterPartyId",
+                    "theDataspaceContext", "dataFlowId", "theAgreementId", "theDatasetId",
+                    "Something-PUSH", null, emptyMap(), labels, emptyMap());
+            var receivedLabels = new AtomicReference<List<String>>();
+
+            var dataplane = Dataplane.newInstance()
+                    .onStart(dataFlow -> {
+                        receivedLabels.set(dataFlow.getLabels());
+                        return Result.success(dataFlow);
+                    })
+                    .build();
+            dataplane.registerControlPlane(new ControlPlaneRegistrationMessage("controlplaneId", URI.create(controlPlane.baseUrl())));
+
+            var result = dataplane.start("controlplaneId", startMessage);
+
+            assertThat(result.succeeded()).isTrue();
+            assertThat(receivedLabels.get()).isEqualTo(labels);
+            assertThat(dataplane.getById("dataFlowId").getContent().getLabels()).isEqualTo(labels);
         }
     }
 
