@@ -105,6 +105,37 @@ their `iss` claim to match the expected issuer and their `aud` claim to contain 
 var authorization = new Oauth2ClientCredentialsAuthorization("<jwks-uri>", "<expected-issuer>", "<expected-audience>");
 ```
 
+The SDK also provides an
+[OAuth2 Token Exchange implementation](../dataplane-sdk-core/src/main/java/org/eclipse/dataplane/domain/registration/Oauth2TokenExchangeAuthorization.java)
+(`oauth2_token_exchange`, [RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693)), for deployments where tokens are
+minted by a token exchange broker such as [jwtlet](https://github.com/eclipse-cfm/jwtlet). Incoming tokens are verified
+against the broker's JWKS (RSA, EC and Ed25519 keys are supported), and the caller is identified by the `client_id`
+claim, falling back to `sub`. Outgoing tokens are obtained by exchanging a workload credential, e.g. a projected
+Kubernetes ServiceAccount token. Exchanged tokens are not cached: every request triggers a fresh exchange, because the
+receiver may reject a token whose `jti` it has already seen:
+
+```java
+var authorization = Oauth2TokenExchangeAuthorization.newInstance()
+        .issuer("<broker-issuer>")
+        .jwksUri("<broker-jwks-uri>")
+        .audience("<expected-audience>")
+        .tokenExchangeEndpoint("<broker-token-endpoint>")
+        .resource("<this-dataplane-principal-uri>")
+        .exchangeAudience("<requested-audience>")
+        .scope("<requested-scopes>")
+        .workloadCredentialFile(Path.of("/var/run/secrets/tokens/broker-token"))
+        .build();
+```
+
+- `audience` is the value that incoming tokens' `aud` claim must contain. The profile expects it to be the identifier
+  of this dataplane, but some control planes request a single broker-wide audience instead (EDC requests `edcv` by
+  default): in that case set it to that value.
+- `exchangeAudience` is the audience requested for outgoing tokens. When it is not set, the parameter is not sent and
+  the broker applies its default audience.
+- `scope` is the scopes requested for outgoing tokens. Set it when the control plane requires the `scope` claim, as EDC
+  does.
+- `requiredScopes(...)` can be set to require the incoming tokens' `scope` claim to grant specific scopes.
+
 **Note, that the `Authorization`'s `type()` needs to match the `type` of the `AuthorizationProfile` sent in the
 [registrations messages](https://github.com/eclipse-dataplane-signaling/dataplane-signaling/blob/main/specifications/signaling.md#registration).** 
 

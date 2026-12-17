@@ -16,11 +16,13 @@ restAssured = "7.0.0"
 slf4j = "2.0.20"
 tck-dps = "1.3.3"
 testcontainers = "2.0.5"
+tink = "1.23.0"
 wiremock = "3.13.2"
 
 [libraries]
 jackson-databind = { module = "tools.jackson.core:jackson-databind", version.ref = "jackson" }
 nimbus-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbusJoseJwt" }
+tink = { module = "com.google.crypto.tink:tink", version.ref = "tink" }
 jakarta-rsApi = { module = "jakarta.ws.rs:jakarta.ws.rs-api", version.ref = "jakarta" }
 jersey-servlet = { module = "org.glassfish.jersey.containers:jersey-container-servlet", version.ref = "jersey" }
 jersey-hk2 = { module = "org.glassfish.jersey.inject:jersey-hk2", version.ref = "jersey" }
