@@ -172,12 +172,16 @@ public class Oauth2TokenExchangeAuthorization implements Authorization {
     }
 
     private JWSVerifier verifierFor(JWK jwk) throws JOSEException {
-        return switch (jwk) {
-            case RSAKey rsaKey -> new RSASSAVerifier(rsaKey);
-            case ECKey ecKey -> new ECDSAVerifier(ecKey);
-            case OctetKeyPair okp when Curve.Ed25519.equals(okp.getCurve()) -> new Ed25519Verifier(okp.toPublicJWK());
-            default -> null;
-        };
+        if (jwk instanceof RSAKey rsaKey) {
+            return new RSASSAVerifier(rsaKey);
+        }
+        if (jwk instanceof ECKey ecKey) {
+            return new ECDSAVerifier(ecKey);
+        }
+        if (jwk instanceof OctetKeyPair okp && Curve.Ed25519.equals(okp.getCurve())) {
+            return new Ed25519Verifier(okp.toPublicJWK());
+        }
+        return null;
     }
 
     private void verifyScopes(JWTClaimsSet claims) throws BadJOSEException {
@@ -185,11 +189,15 @@ public class Oauth2TokenExchangeAuthorization implements Authorization {
             return;
         }
 
-        var granted = switch (claims.getClaim("scope")) {
-            case String scopes -> Set.of(scopes.trim().split("\\s+"));
-            case Collection<?> scopes -> scopes.stream().map(Object::toString).collect(Collectors.toSet());
-            case null, default -> Set.<String>of();
-        };
+        var scopeClaim = claims.getClaim("scope");
+        Set<String> granted;
+        if (scopeClaim instanceof String scopes) {
+            granted = Set.of(scopes.trim().split("\\s+"));
+        } else if (scopeClaim instanceof Collection<?> scopes) {
+            granted = scopes.stream().map(Object::toString).collect(Collectors.toSet());
+        } else {
+            granted = Set.of();
+        }
 
         if (!granted.containsAll(requiredScopes)) {
             throw new BadJOSEException("JWT does not grant the required scopes %s".formatted(requiredScopes));
