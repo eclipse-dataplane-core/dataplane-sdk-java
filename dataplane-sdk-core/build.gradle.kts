@@ -20,6 +20,9 @@ plugins {
 dependencies {
     implementation(libs.jackson.databind)
     implementation(libs.nimbus.jwt)
+    implementation(libs.tink) {
+        exclude(group = "com.google.protobuf", module = "protobuf-java")
+    }
 
     compileOnly(libs.jakarta.rsApi)
 
