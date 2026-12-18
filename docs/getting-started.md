@@ -93,10 +93,18 @@ control plane. For this purpose, the SDK provides an `Authorization` interface, 
 creating an `Authorization` header and for extracting the ID of the control plane from an incoming `Authorization`
 header.
 
-Out-of-the-box, the SDK provides an
-[OAuth2 implementation](../dataplane-sdk-core/src/main/java/org/eclipse/dataplane/domain/registration/Oauth2ClientCredentialsAuthorization.java).
-Depending on your environment, you can either use this one or create your own implementation of `Authorization` based
-on the protocol/technology of your choice.
+Out-of-the-box, the SDK provides `Authorization` implementations in dedicated modules, so that the core module stays
+free of their dependencies. Depending on your environment, you can either add one of them or create your own
+implementation of `Authorization` based on the protocol/technology of your choice.
+
+The `dataplane-sdk-oauth2-client-credentials` module provides an
+[OAuth2 implementation](../dataplane-sdk-oauth2-client-credentials/src/main/java/org/eclipse/dataplane/authorization/oauth2/clientcredentials/Oauth2ClientCredentialsAuthorization.java):
+
+```kotlin
+dependencies {
+    implementation("org.eclipse.dataplane-core:dataplane-sdk-oauth2-client-credentials:<version>")
+}
+```
 
 The OAuth2 implementation verifies incoming tokens against the keys published at the given JWKS endpoint, and requires
 their `iss` claim to match the expected issuer and their `aud` claim to contain the expected audience:
@@ -105,8 +113,8 @@ their `iss` claim to match the expected issuer and their `aud` claim to contain 
 var authorization = new Oauth2ClientCredentialsAuthorization("<jwks-uri>", "<expected-issuer>", "<expected-audience>");
 ```
 
-The SDK also provides an
-[OAuth2 Token Exchange implementation](../dataplane-sdk-core/src/main/java/org/eclipse/dataplane/domain/registration/Oauth2TokenExchangeAuthorization.java)
+The `dataplane-sdk-oauth2-token-exchange` module provides an
+[OAuth2 Token Exchange implementation](../dataplane-sdk-oauth2-token-exchange/src/main/java/org/eclipse/dataplane/authorization/oauth2/tokenexchange/Oauth2TokenExchangeAuthorization.java)
 (`oauth2_token_exchange`, [RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693)), for deployments where tokens are
 minted by a token exchange broker such as [jwtlet](https://github.com/eclipse-cfm/jwtlet). Incoming tokens are verified
 against the broker's JWKS (RSA, EC and Ed25519 keys are supported), and the caller is identified by the `client_id`

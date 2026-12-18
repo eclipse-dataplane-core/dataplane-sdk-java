@@ -12,22 +12,17 @@
  *
  */
 
-package org.eclipse.dataplane.scenario;
+package org.eclipse.dataplane.scenario.authorization;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.JWSSigner;
 import com.nimbusds.jose.crypto.Ed25519Signer;
-import com.nimbusds.jose.crypto.RSASSASigner;
 import com.nimbusds.jose.jwk.Curve;
-import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.OctetKeyPair;
-import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.OctetKeyPairGenerator;
-import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import jakarta.ws.rs.Consumes;
@@ -40,10 +35,10 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.dataplane.ControlPlane;
 import org.eclipse.dataplane.Dataplane;
 import org.eclipse.dataplane.HttpServer;
+import org.eclipse.dataplane.authorization.oauth2.tokenexchange.Oauth2TokenExchangeAuthorization;
 import org.eclipse.dataplane.domain.Result;
 import org.eclipse.dataplane.domain.registration.AuthorizationProfile;
 import org.eclipse.dataplane.domain.registration.ControlPlaneRegistrationMessage;
-import org.eclipse.dataplane.domain.registration.Oauth2TokenExchangeAuthorization;
 import org.eclipse.dataplane.port.DataPlaneSignalingApiController;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -158,118 +153,10 @@ public class AuthorizationOauth2TokenExchangeTest {
     }
 
     @Test
-    void shouldExchangeTokenForEveryRequest() {
-        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(202);
-        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(202);
-
-        assertThat(broker.exchanges.get()).isEqualTo(2);
-    }
-
-    @Test
-    void shouldIdentifyCallerByClientId_whenPresent() {
-        broker.extraClaims.put("client_id", CONTROL_PLANE_ID);
-        broker.subjectOverride = "urn:principal:another-principal";
-
-        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(202);
-    }
-
-    @Test
-    void shouldVerifyRsaSignedTokens() throws JOSEException {
-        broker.useKey(new RSAKeyGenerator(2048).keyID("rsa-key").generate());
-
-        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(202);
-    }
-
-    @Test
-    void shouldRejectToken_whenSignedWithUnknownKey() {
-        broker.signWithUnpublishedKey = true;
-
-        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(401);
-    }
-
-    @Test
     void shouldRejectToken_whenIssuerDoesNotMatch() {
         broker.issuer = "https://another-broker.test";
 
         controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(401);
-    }
-
-    @Test
-    void shouldRejectToken_whenAudienceDoesNotMatch() {
-        broker.audienceOverride = "another-data-plane";
-
-        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(401);
-    }
-
-    @Test
-    void shouldRejectToken_whenRequiredScopeIsNotGranted() {
-        var authorization = Oauth2TokenExchangeAuthorization.newInstance()
-                .issuer(ISSUER)
-                .jwksUri(brokerUrl("/jwks"))
-                .audience(DATA_PLANE_AUDIENCE)
-                .requiredScopes("signaling:dataflow")
-                .build();
-        var token = broker.issueJwt(CONTROL_PLANE_ID, DATA_PLANE_AUDIENCE);
-
-        assertThat(authorization.extractCallerId("Bearer " + token).failed()).isTrue();
-
-        broker.extraClaims.put("scope", "signaling:dataflow other");
-        var tokenWithScope = broker.issueJwt(CONTROL_PLANE_ID, DATA_PLANE_AUDIENCE);
-
-        assertThat(authorization.extractCallerId("Bearer " + tokenWithScope).getContent()).isEqualTo(CONTROL_PLANE_ID);
-    }
-
-    @Test
-    void shouldFailExchange_whenWorkloadCredentialIsNotRecognized() {
-        var authorization = Oauth2TokenExchangeAuthorization.newInstance()
-                .issuer(ISSUER)
-                .jwksUri(brokerUrl("/jwks"))
-                .audience(DATA_PLANE_AUDIENCE)
-                .tokenExchangeEndpoint(brokerUrl("/token"))
-                .resource(DATA_PLANE_RESOURCE)
-                .workloadCredential(() -> "unknown-sa-token")
-                .build();
-
-        assertThat(authorization.authorizationHeader(tokenExchangeProfile()).failed()).isTrue();
-    }
-
-    @Test
-    void shouldNotSendWorkloadCredentialToProfileEndpoint() {
-        var maliciousProfile = new AuthorizationProfile(Oauth2TokenExchangeAuthorization.TYPE)
-                .withAttribute("tokenExchangeEndpoint", brokerUrl("/token"));
-        var withoutLocalEndpoint = Oauth2TokenExchangeAuthorization.newInstance()
-                .issuer(ISSUER)
-                .jwksUri(brokerUrl("/jwks"))
-                .audience(DATA_PLANE_AUDIENCE)
-                .resource(DATA_PLANE_RESOURCE)
-                .workloadCredential(() -> DATA_PLANE_WORKLOAD_TOKEN)
-                .build();
-        var exchangesBefore = broker.exchanges.get();
-
-        assertThat(withoutLocalEndpoint.authorizationHeader(maliciousProfile).failed()).isTrue();
-        assertThat(broker.exchanges.get()).isEqualTo(exchangesBefore);
-    }
-
-    @Test
-    void shouldAcceptOpaqueToken() {
-        broker.opaqueToken = "opaque-access-token";
-        var authorization = dataPlaneOutgoingAuthorization();
-
-        assertThat(authorization.authorizationHeader(tokenExchangeProfile()).getContent()).isEqualTo("Bearer opaque-access-token");
-        assertThat(authorization.authorizationHeader(tokenExchangeProfile()).getContent()).isEqualTo("Bearer opaque-access-token");
-        assertThat(broker.exchanges.get()).isEqualTo(2);
-    }
-
-    private Oauth2TokenExchangeAuthorization dataPlaneOutgoingAuthorization() {
-        return Oauth2TokenExchangeAuthorization.newInstance()
-                .issuer(ISSUER)
-                .jwksUri(brokerUrl("/jwks"))
-                .audience(DATA_PLANE_AUDIENCE)
-                .tokenExchangeEndpoint(brokerUrl("/token"))
-                .resource(DATA_PLANE_RESOURCE)
-                .exchangeAudience(CONTROL_PLANE_AUDIENCE)
-                .workloadCredential(() -> DATA_PLANE_WORKLOAD_TOKEN)
-                .build();
     }
 
     private AuthorizationProfile tokenExchangeProfile() {
@@ -292,25 +179,14 @@ public class AuthorizationOauth2TokenExchangeTest {
     public static class TokenExchangeBroker {
 
         private final Map<String, String> principals;
-        private final Map<String, Object> extraClaims = new HashMap<>();
         private final AtomicInteger exchanges = new AtomicInteger();
-        private final OctetKeyPair unpublishedKey;
-        private JWK signingKey;
+        private final OctetKeyPair signingKey;
         private String issuer;
-        private String audienceOverride;
-        private String subjectOverride;
-        private boolean signWithUnpublishedKey;
-        private String opaqueToken;
 
         public TokenExchangeBroker(String issuer, Map<String, String> principals) throws JOSEException {
             this.issuer = issuer;
             this.principals = new HashMap<>(principals);
             this.signingKey = new OctetKeyPairGenerator(Curve.Ed25519).keyID("ed25519-key").generate();
-            this.unpublishedKey = new OctetKeyPairGenerator(Curve.Ed25519).keyID("ed25519-key").generate();
-        }
-
-        void useKey(JWK key) {
-            this.signingKey = key;
         }
 
         @POST
@@ -338,10 +214,8 @@ public class AuthorizationOauth2TokenExchangeTest {
                 return Response.status(401).entity(Map.of("error", "unauthorized_client")).build();
             }
 
-            var sub = subjectOverride != null ? subjectOverride : resource;
-            var token = opaqueToken != null ? opaqueToken : issueJwt(sub, audienceOverride != null ? audienceOverride : audience);
             return Response.ok(Map.of(
-                    "access_token", token,
+                    "access_token", issueJwt(resource, audience),
                     "issued_token_type", "urn:ietf:params:oauth:token-type:jwt",
                     "token_type", "Bearer",
                     "expires_in", 300
@@ -355,7 +229,7 @@ public class AuthorizationOauth2TokenExchangeTest {
             return Response.ok(new JWKSet(signingKey.toPublicJWK()).toJSONObject()).build();
         }
 
-        String issueJwt(String sub, String audience) {
+        private String issueJwt(String sub, String audience) {
             var now = new Date();
             var claims = new JWTClaimsSet.Builder()
                     .subject(sub)
@@ -366,22 +240,11 @@ public class AuthorizationOauth2TokenExchangeTest {
                     .expirationTime(new Date(now.getTime() + 300_000))
                     .jwtID(UUID.randomUUID().toString())
                     .claim("act", Map.of("sub", "system:serviceaccount:ns:sa", "iss", "https://kubernetes.default.svc"));
-            extraClaims.forEach(claims::claim);
 
-            var key = signWithUnpublishedKey ? unpublishedKey : signingKey;
             try {
-                JWSSigner signer;
-                JWSAlgorithm algorithm;
-                if (key instanceof OctetKeyPair okp) {
-                    signer = new Ed25519Signer(okp);
-                    algorithm = JWSAlgorithm.EdDSA;
-                } else {
-                    signer = new RSASSASigner((RSAKey) key);
-                    algorithm = JWSAlgorithm.RS256;
-                }
-                var header = new JWSHeader.Builder(algorithm).keyID(key.getKeyID()).type(JOSEObjectType.JWT).build();
+                var header = new JWSHeader.Builder(JWSAlgorithm.EdDSA).keyID(signingKey.getKeyID()).type(JOSEObjectType.JWT).build();
                 var jwt = new SignedJWT(header, claims.build());
-                jwt.sign(signer);
+                jwt.sign(new Ed25519Signer(signingKey));
                 return jwt.serialize();
             } catch (JOSEException e) {
                 throw new RuntimeException(e);

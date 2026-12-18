@@ -12,7 +12,7 @@
  *
  */
 
-package org.eclipse.dataplane.domain.registration;
+package org.eclipse.dataplane.authorization.oauth2.tokenexchange;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -36,6 +36,8 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
 import org.eclipse.dataplane.domain.Result;
+import org.eclipse.dataplane.domain.registration.Authorization;
+import org.eclipse.dataplane.domain.registration.AuthorizationProfile;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -56,8 +58,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-
-import static jakarta.ws.rs.core.MediaType.APPLICATION_FORM_URLENCODED;
 
 /**
  * OAuth 2 Token Exchange ({@code oauth2_token_exchange}) {@link Authorization} implementation, as defined by the
@@ -225,7 +225,7 @@ public class Oauth2TokenExchangeAuthorization implements Authorization {
 
             var request = HttpRequest.newBuilder(URI.create(endpoint))
                     .POST(HttpRequest.BodyPublishers.ofString(form))
-                    .header("Content-Type", APPLICATION_FORM_URLENCODED)
+                    .header("Content-Type", "application/x-www-form-urlencoded")
                     .build();
 
             var response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
