@@ -12,7 +12,7 @@
  *
  */
 
-package org.eclipse.dataplane.scenario;
+package org.eclipse.dataplane.scenario.authorization;
 
 import io.restassured.response.ValidatableResponse;
 import org.eclipse.dataplane.ControlPlane;

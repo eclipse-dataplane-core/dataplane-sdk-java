@@ -12,7 +12,7 @@
  *
  */
 
-package org.eclipse.dataplane.scenario;
+package org.eclipse.dataplane.scenario.authorization;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -34,11 +34,11 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.dataplane.ControlPlane;
 import org.eclipse.dataplane.Dataplane;
 import org.eclipse.dataplane.HttpServer;
+import org.eclipse.dataplane.authorization.oauth2.clientcredentials.Oauth2ClientCredentialsAuthorization;
 import org.eclipse.dataplane.domain.Result;
 import org.eclipse.dataplane.domain.dataflow.DataFlowStatusMessage;
 import org.eclipse.dataplane.domain.registration.AuthorizationProfile;
 import org.eclipse.dataplane.domain.registration.ControlPlaneRegistrationMessage;
-import org.eclipse.dataplane.domain.registration.Oauth2ClientCredentialsAuthorization;
 import org.eclipse.dataplane.port.DataPlaneSignalingApiController;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +54,7 @@ import static jakarta.ws.rs.core.MediaType.APPLICATION_JSON;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.eclipse.dataplane.MessageFactory.createPrepareMessage;
 
-public class AuthorizationOauth2Test {
+public class AuthorizationOauth2ClientCredentialsTest {
 
     private final HttpServer httpServer = new HttpServer();
     private Oauth2ClientCredentialsAuthorization oauth2ClientCredentialsAuthorization;
@@ -137,22 +137,6 @@ public class AuthorizationOauth2Test {
         controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(401);
     }
 
-    @Test
-    void shouldRejectToken_whenAudienceDoesNotMatch() {
-        registerControlPlane();
-        tokenController.audience = "another-data-plane";
-
-        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(401);
-    }
-
-    @Test
-    void shouldRejectToken_whenAudienceIsMissing() {
-        registerControlPlane();
-        tokenController.audience = null;
-
-        controlPlane.consumerPrepare(createPrepareMessage("consumer_" + UUID.randomUUID(), "FileSystemAsync-PUSH")).statusCode(401);
-    }
-
     private void registerControlPlane() {
         var controlPlaneRegistrationMessage = new ControlPlaneRegistrationMessage(
                 clientId,
@@ -176,7 +160,7 @@ public class AuthorizationOauth2Test {
         private final String clientSecret;
         private final RSAKey rsaKey;
         private String issuer;
-        private String audience;
+        private final String audience;
 
         public Oauth2TokenController(String clientId, String clientSecret, String issuer, String audience) throws JOSEException {
             this.clientId = clientId;

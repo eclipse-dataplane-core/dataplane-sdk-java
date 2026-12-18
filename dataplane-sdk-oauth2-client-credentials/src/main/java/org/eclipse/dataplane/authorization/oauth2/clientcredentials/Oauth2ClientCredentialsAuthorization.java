@@ -12,13 +12,15 @@
  *
  */
 
-package org.eclipse.dataplane.domain.registration;
+package org.eclipse.dataplane.authorization.oauth2.clientcredentials;
 
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
 import org.eclipse.dataplane.domain.Result;
+import org.eclipse.dataplane.domain.registration.Authorization;
+import org.eclipse.dataplane.domain.registration.AuthorizationProfile;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
@@ -33,7 +35,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import static com.nimbusds.jose.proc.JWSAlgorithmFamilyJWSKeySelector.fromJWKSource;
-import static jakarta.ws.rs.core.MediaType.APPLICATION_FORM_URLENCODED;
 
 /**
  * OAuth2 client credentials {@link Authorization} implementation.
@@ -81,10 +82,9 @@ public class Oauth2ClientCredentialsAuthorization implements Authorization {
                 .map(e -> e.getKey() + "=" + URLEncoder.encode(e.getValue(), StandardCharsets.UTF_8))
                 .collect(Collectors.joining("&"));
 
-
         var request = HttpRequest.newBuilder(URI.create(tokenEndpoint))
                 .POST(HttpRequest.BodyPublishers.ofString(form))
-                .header("Content-Type", APPLICATION_FORM_URLENCODED)
+                .header("Content-Type", "application/x-www-form-urlencoded")
                 .build();
 
         try {

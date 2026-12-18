@@ -19,6 +19,8 @@ plugins {
 dependencies {
     testImplementation(project(":dataplane-sdk-core"))
     testImplementation(project(":dataplane-sdk-jakarta-ee"))
+    testImplementation(project(":dataplane-sdk-oauth2-client-credentials"))
+    testImplementation(project(":dataplane-sdk-oauth2-token-exchange"))
 
     testImplementation(libs.nimbus.jwt)
 
