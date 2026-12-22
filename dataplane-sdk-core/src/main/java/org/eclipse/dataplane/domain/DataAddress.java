@@ -32,10 +32,17 @@ public record DataAddress(
     }
 
     public record EndpointProperty(
-            String type,
+            @JsonProperty("@type") String type,
             String name,
             String value
     ) {
 
+        private static final String TYPE = "EndpointProperty";
+
+        public EndpointProperty {
+            if (type == null) {
+                type = TYPE;
+            }
+        }
     }
 }
