@@ -21,11 +21,10 @@ import org.eclipse.dataplane.domain.dataflow.DataFlow;
 import org.eclipse.dataplane.domain.registration.Authorization;
 import org.eclipse.dataplane.domain.registration.AuthorizationProfile;
 
+import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
-
-import static java.util.Collections.emptyList;
 
 public class TckDataplane {
 
@@ -53,6 +52,9 @@ public class TckDataplane {
 
     private Result<DataFlow> handlePrepare(DataFlow dataFlow) {
         if ("async".equals(dataFlow.getAgreementId())) {
+            if (dataFlow.isPush()) {
+                dataFlow.setDataAddress(dataAddress());
+            }
             dataFlow.transitionToPreparing();
             var dataFlowId = dataFlow.getId();
             EXECUTOR_SERVICE.schedule(() -> {
@@ -62,7 +64,7 @@ public class TckDataplane {
                 }
             }, 50,  TimeUnit.MILLISECONDS);
         } else {
-            dataFlow.setDataAddress(new DataAddress("endpointType", "http://any", emptyList()));
+            dataFlow.setDataAddress(dataAddress());
         }
         return Result.success(dataFlow);
     }
@@ -70,6 +72,9 @@ public class TckDataplane {
     private Result<DataFlow> handleStart(DataFlow dataFlow) {
         var dataFlowId = dataFlow.getId();
         if ("async".equals(dataFlow.getAgreementId())) {
+            if (dataFlow.isPull()) {
+                dataFlow.setDataAddress(dataAddress());
+            }
             dataFlow.transitionToStarting();
             EXECUTOR_SERVICE.schedule(() -> {
                 var result = dataplane.notifyStarted(dataFlowId, Result::success);
@@ -78,7 +83,7 @@ public class TckDataplane {
                 }
             }, 50, TimeUnit.MILLISECONDS);
         } else {
-            dataFlow.setDataAddress(new DataAddress("endpointType", "http://any", emptyList()));
+            dataFlow.setDataAddress(dataAddress());
             if ("complete".equals(dataFlow.getAgreementId())) {
                 EXECUTOR_SERVICE.schedule(() -> {
                     var result = dataplane.notifyCompleted(dataFlowId);
@@ -102,6 +107,11 @@ public class TckDataplane {
             }, 250, TimeUnit.MILLISECONDS);
         }
         return Result.success(dataFlow);
+    }
+
+    private DataAddress dataAddress() {
+        var property = new DataAddress.EndpointProperty("EndpointProperty", "name", "value");
+        return new DataAddress("endpointType", "http://any", List.of(property));
     }
 
     static class TckAuthorization implements Authorization {
